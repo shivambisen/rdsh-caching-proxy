@@ -32,22 +32,22 @@ program
       process.exit(1);
     }
     app.use('/',async(req,res,next)=>{
-      try{
-        const cached = await client.get(req.originalUrl);
-        if(cached){
+      try {
+        const cachedData = await client.get(req.originalUrl);
+        if (cachedData) {
           console.log(`✅ Cache HIT for: ${req.originalUrl}`);
+          const { headers, body } = JSON.parse(cachedData); // This will now work
+          res.set(headers);
           res.setHeader('X-Cache', 'HIT');
-        }else{
+          return res.send(body);
+        } else {
           console.log(`❌ Cache MISS for: ${req.originalUrl}`);
           next();
         }
-        
-      }catch(err){
-        console.log(err);
-        next()
+      } catch (err) {
+        console.error('Redis error:', err);
+        next();
       }
-
-        
     })
     
     app.use('/', (req, res, next) => {
@@ -77,9 +77,12 @@ program
               responseBody += chunk.toString('utf-8');
             });
             proxyRes.on('end', async() => {
-  
+              const cachePayload = {
+                headers: proxyRes.headers,
+                body: responseBody,
+              };
                 if (key) {
-                  await client.set(key, responseBody,{EX:3600});
+                  await client.set(key, JSON.stringify(cachePayload),{EX:3600});
                 }
               
               // @ts-ignore
